@@ -27,7 +27,21 @@ public class HackerNewsService
             var response = await _httpClient.GetAsync(BestStoriesUrl);
             var storyIds = await JsonSerializer.DeserializeAsync<List<int>>(await response.Content.ReadAsStreamAsync());
 
-            var tasks = storyIds!.Take(200).Select(GetStoryDetailsAsync); // Pegamos 200 para garantir que teremos os top N
+            var semaphore = new SemaphoreSlim(40);
+            
+            var tasks = storyIds!.Take(200).Select(async id => 
+            {
+                await semaphore.WaitAsync();
+                try 
+                {
+                    return await GetStoryDetailsAsync(id);
+                }
+                finally 
+                {
+                    semaphore.Release();
+                }
+            });
+
             var stories = await Task.WhenAll(tasks);
 
             return stories.OrderByDescending(s => s.Score).Take(n);
